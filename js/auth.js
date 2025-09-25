@@ -1,4 +1,4 @@
-// Fake authentication using localStorage
+// auth.js — Multi-user authentication with name & email display
 
 const USERS_KEY = "taskmaster_users";
 const SESSION_KEY = "taskmaster_session";
@@ -13,12 +13,13 @@ function saveUsers(users) {
   localStorage.setItem(USERS_KEY, JSON.stringify(users));
 }
 
-// Save session
+// Save session (store email)
 function setSession(email) {
   localStorage.setItem(SESSION_KEY, email);
+  window.currentUserEmail = email;
 }
 
-// Get session
+// Get session email
 function getSession() {
   return localStorage.getItem(SESSION_KEY);
 }
@@ -26,6 +27,14 @@ function getSession() {
 // Clear session
 function clearSession() {
   localStorage.removeItem(SESSION_KEY);
+  window.currentUserEmail = null;
+}
+
+// Get logged-in user object
+function getCurrentUserData() {
+  const email = getSession();
+  const users = getUsers();
+  return users.find(u => u.email === email) || null;
 }
 
 // Redirect helper
@@ -38,11 +47,17 @@ const signupForm = document.getElementById("signupForm");
 if (signupForm) {
   signupForm.addEventListener("submit", (e) => {
     e.preventDefault();
+
     const name = document.getElementById("signupName").value.trim();
     const email = document.getElementById("signupEmail").value.trim();
     const pass = document.getElementById("signupPassword").value;
     const confirm = document.getElementById("signupConfirm").value;
     const errorBox = document.getElementById("signupError");
+
+    if (!name || !email || !pass || !confirm) {
+      errorBox.textContent = "All fields are required.";
+      return;
+    }
 
     if (pass !== confirm) {
       errorBox.textContent = "Passwords do not match.";
@@ -57,6 +72,7 @@ if (signupForm) {
 
     users.push({ name, email, password: pass });
     saveUsers(users);
+
     setSession(email);
     goTo("index.html");
   });
@@ -67,6 +83,7 @@ const loginForm = document.getElementById("loginForm");
 if (loginForm) {
   loginForm.addEventListener("submit", (e) => {
     e.preventDefault();
+
     const email = document.getElementById("loginEmail").value.trim();
     const pass = document.getElementById("loginPassword").value;
     const errorBox = document.getElementById("loginError");
@@ -99,19 +116,7 @@ if (logoutBtn) {
   });
 }
 
-// --- Multi-user Extension for auth.js ---
-
-// Expose current user globally so app.js can access it
-window.currentUserEmail = getSession();
-
-// Keep it updated on login/signup
-document.addEventListener("DOMContentLoaded", () => {
-  if (getSession()) {
-    window.currentUserEmail = getSession();
-  } else {
-    window.currentUserEmail = null;
-  }
-});
-
-// --- End Multi-user Extension ---
-
+// Expose for app.js
+window.getCurrentUserData = getCurrentUserData;
+window.getSession = getSession;
+window.clearSession = clearSession;

@@ -2,18 +2,13 @@
    Vanilla JS + localStorage + Chart.js + SortableJS
    ✅ Multi-user support (per email)
 */
-
 (() => {
-  // Base storage key
   const STORAGE_KEY = "taskmaster_v1_tasks";
-
-  // State
   let tasks = [];
   let editingId = null;
   let priorityChart = null;
   let statusChart = null;
 
-  // Helpers
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
   const uid = () =>
@@ -23,16 +18,15 @@
   // Session helpers
   // -------------------------
   function getCurrentUser() {
-  if (typeof getSession === "function") {
-    return getSession(); // from auth.js
+    if (typeof getCurrentUserData === "function") {
+      return getCurrentUserData(); // from auth.js
+    }
+    return { email: localStorage.getItem("taskmaster_session"), name: "" };
   }
-  return localStorage.getItem("taskmaster_session"); // fallback
-}
-
 
   function ensureUserLoggedIn() {
     const user = getCurrentUser();
-    if (!user) {
+    if (!user || !user.email) {
       window.location.href = "login.html";
     }
     return user;
@@ -44,7 +38,7 @@
   function loadTasks() {
     const user = ensureUserLoggedIn();
     try {
-      const raw = localStorage.getItem(`${STORAGE_KEY}_${user}`);
+      const raw = localStorage.getItem(`${STORAGE_KEY}_${user.email}`);
       tasks = raw ? JSON.parse(raw) : [];
     } catch (e) {
       console.error("Failed to load tasks for user", e);
@@ -53,8 +47,9 @@
   }
 
   function saveTasks() {
-    const user = ensureUserLoggedIn();
-    localStorage.setItem(`${STORAGE_KEY}_${user}`, JSON.stringify(tasks));
+    const user = getCurrentUser();
+    if (!user || !user.email) return;
+    localStorage.setItem(`${STORAGE_KEY}_${user.email}`, JSON.stringify(tasks));
   }
 
   // -------------------------
@@ -110,7 +105,6 @@
     const bar = $("#avgProgressBar");
     bar.style.width = `${avgProgress}%`;
     bar.textContent = `${avgProgress}%`;
-
     updateCharts();
   }
 
@@ -433,6 +427,94 @@
   }
 
   // -------------------------
+  // User Info
+  // -------------------------
+  function showUserInfo() {
+    const user = getCurrentUser();
+    const welcomeEl = document.getElementById("userWelcome");
+    if (user && user.email && welcomeEl) {
+      welcomeEl.innerHTML = `Logged in as <strong>${user.name}</strong> (${user.email})`;
+    }
+  }
+
+  // -------------------------
+  // Init
+  // -------------------------
+  function init() {
+    loadTasks();
+    initCharts();
+    renderTasks();
+    renderStats();
+    updateCharts();
+    initSortable();
+    showUserInfo();
+
+    $("#addTaskBtn").onclick = () => {
+      resetModal();
+      bootstrap.Modal.getOrCreateInstance($("#taskModal")).show();
+    };
+
+    $("#taskForm").onsubmit = handleFormSubmit;
+
+    $("#progressInput").oninput = (e) => {
+      $("#progressVal").textContent = `${e.target.value}%`;
+    };
+
+    $("#searchInput").oninput =
+      $("#statusFilter").onchange =
+      $("#priorityFilter").onchange =
+      $("#sortSelect").onchange =
+        () => renderTasks();
+
+    $("#exportBtn").onclick = exportTasks;
+
+    const importBtn = $("#importBtn");
+    const importInput = $("#importInput");
+    if (importBtn && importInput) {
+      importBtn.onclick = () => importInput.click();
+      importInput.onchange = (e) => {
+        if (e.target.files.length) {
+          importTasks(e.target.files[0]);
+          e.target.value = "";
+        }
+      };
+    }
+
+    $("#clearAllBtn").onclick = clearAllTasks;
+    $("#clearCompletedBtn").onclick = clearCompleted;
+    $("#markAllDoneBtn").onclick = markAllDone;
+
+    const logoutBtn = $("#logoutBtn");
+    if (logoutBtn) {
+      logoutBtn.onclick = () => {
+        localStorage.removeItem("taskmaster_session");
+        window.location.href = "login.html";
+      };
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+
+  // -------------------------
+  // Drag & Drop
+  // -------------------------
+  function initSortable() {
+    const el = document.getElementById("task-list");
+    Sortable.create(el, {
+      animation: 150,
+      handle: ".card-body",
+      onEnd: function () {
+        const ids = Array.from(el.querySelectorAll(".card")).map(
+          (c) => c.dataset.id
+        );
+        tasks.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+        saveTasks();
+      },
+    });
+ 
+  }
+
+  // -------------------------
   // Export / Import / Bulk
   // -------------------------
   function exportTasks() {
@@ -495,89 +577,4 @@
     renderTasks();
     renderStats();
   }
-
-  // -------------------------
-  // Drag & Drop
-  // -------------------------
-  function initSortable() {
-    const el = document.getElementById("task-list");
-    Sortable.create(el, {
-      animation: 150,
-      handle: ".card-body",
-      onEnd: function () {
-        const ids = Array.from(el.querySelectorAll(".card")).map(
-          (c) => c.dataset.id
-        );
-        tasks.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
-        saveTasks();
-      },
-    });
-  }
-
-  // -------------------------
-  // Init
-  // -------------------------
-  function init() {
-    loadTasks();
-    initCharts();
-    renderTasks();
-    renderStats();
-    updateCharts();
-    initSortable();
-
-    $("#addTaskBtn").onclick = () => {
-      resetModal();
-      bootstrap.Modal.getOrCreateInstance($("#taskModal")).show();
-    };
-
-    $("#taskForm").onsubmit = handleFormSubmit;
-
-    $("#progressInput").oninput = (e) => {
-      $("#progressVal").textContent = `${e.target.value}%`;
-    };
-
-    $("#searchInput").oninput =
-      $("#statusFilter").onchange =
-      $("#priorityFilter").onchange =
-      $("#sortSelect").onchange =
-        () => renderTasks();
-
-    $("#exportBtn").onclick = exportTasks;
-    // Wire up Import button + hidden file input
-const importBtn = $("#importBtn");
-const importInput = $("#importInput");
-
-if (importBtn && importInput) {
-  importBtn.onclick = () => importInput.click();
-
-  importInput.onchange = (e) => {
-    if (e.target.files.length) {
-      importTasks(e.target.files[0]);
-      e.target.value = ""; // reset so same file can be chosen again
-    }
-  };
-}
-
-    $("#clearAllBtn").onclick = clearAllTasks;
-    $("#clearCompletedBtn").onclick = clearCompleted;
-    $("#markAllDoneBtn").onclick = markAllDone;
-
-  }
-
-  document.addEventListener("DOMContentLoaded", init);
-
-// -------------------------
-// Logout
-// -------------------------
-document.addEventListener("DOMContentLoaded", () => {
-  const logoutBtn = document.getElementById("logoutBtn");
-  if (logoutBtn) {
-    logoutBtn.addEventListener("click", () => {
-      // Directly clear session key
-      localStorage.removeItem("taskmaster_session"); 
-      window.location.href = "login.html";
-    });
-  }
-});
-
 })();
